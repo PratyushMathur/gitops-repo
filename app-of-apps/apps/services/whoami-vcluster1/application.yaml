@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: whoami-vcluster1
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: whoami
+    app.kubernetes.io/managed-by: backstage
+    environment: dev
+  annotations:
+    backstage.io/managed-by: backstage-scaffolder
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: dev-project
+  source:
+    repoURL: https://github.com/PratyushMathur/gitops-repo.git
+    targetRevision: HEAD
+    path: app-of-apps/charts/base-service
+    helm:
+      releaseName: whoami
+      valuesObject:
+        nameOverride: whoami
+        deployment:
+          replicaCount: 1
+        image:
+          repository: traefik/whoami
+          tag: "latest"
+          pullPolicy: IfNotPresent
+        service:
+          enabled: true
+          type: ClusterIP
+          port: 80
+  destination:
+    name: vcluster1
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
