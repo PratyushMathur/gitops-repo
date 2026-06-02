@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nginx-vcluster2
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: nginx
+    app.kubernetes.io/managed-by: backstage
+    environment: dev
+  annotations:
+    backstage.io/managed-by: backstage-scaffolder
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: dev-project
+  source:
+    repoURL: https://github.com/PratyushMathur/gitops-repo.git
+    targetRevision: HEAD
+    path: app-of-apps/charts/base-service
+    helm:
+      releaseName: nginx
+      valuesObject:
+        nameOverride: nginx
+        deployment:
+          replicaCount: 1
+        image:
+          repository: nginx
+          tag: "latest"
+          pullPolicy: IfNotPresent
+        service:
+          enabled: true
+          type: ClusterIP
+          port: 80
+  destination:
+    name: vcluster2
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
