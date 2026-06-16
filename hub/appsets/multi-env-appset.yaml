@@ -1,0 +1,87 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: services-multi-env
+  namespace: argocd
+spec:
+  goTemplate: true
+  syncPolicy:
+    applicationsSync: create-update
+
+  generators:
+    - matrix:
+        generators:
+          # Discover every service chart dir; exclude the shared base-service library
+          - git:
+              repoURL: https://github.com/PratyushMathur/gitops-repo.git
+              revision: multi-tenant
+              directories:
+                - path: charts/*
+                - path: charts/base-service
+                  exclude: true
+
+          # Fan out to every spoke cluster opted in to GitOps management.
+          # Required cluster labels:
+          #   gitops.argoproj.io/enabled: "true"
+          #   env: dev | stage | prod
+          #   clusterName: <friendly-name>        (used in app name / routing)
+          - clusters:
+              selector:
+                matchLabels:
+                  gitops.argoproj.io/enabled: "true"
+              values:
+                env: '{{.metadata.labels.env}}'
+                project: '{{.metadata.labels.env}}-project'
+                clusterName: '{{.metadata.labels.clusterName}}'
+
+  template:
+    metadata:
+      # Pattern: <service>-<env>-<clusterName>  e.g. nginx-prod-us-east
+      name: '{{.path.basename}}-{{.values.env}}-{{.values.clusterName}}'
+      labels:
+        app: '{{.path.basename}}'
+        env: '{{.values.env}}'
+        cluster: '{{.values.clusterName}}'
+      annotations:
+        managed-by: applicationset-services-multi-env
+    spec:
+      project: '{{.values.project}}'
+
+      source:
+        repoURL: https://github.com/PratyushMathur/gitops-repo.git
+        targetRevision: multi-tenant
+        path: '{{.path.path}}'
+        helm:
+          releaseName: '{{.path.basename}}'
+          # ignoreMissingValueFiles lets services opt-in to env overrides:
+          # only charts with values-<env>.yaml get environment-specific config.
+          ignoreMissingValueFiles: true
+          valueFiles:
+            - values.yaml                        # base defaults (required)
+            - values-{{.values.env}}.yaml        # env-specific overrides (optional)
+
+      destination:
+        server: '{{.server}}'
+        namespace: '{{.path.basename}}'
+
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+          allowEmpty: false
+        syncOptions:
+          - CreateNamespace=true
+          - PrunePropagationPolicy=foreground
+          - ServerSideApply=true
+        retry:
+          limit: 3
+          backoff:
+            duration: 30s
+            factor: 2
+            maxDuration: 5m
+
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/replicas

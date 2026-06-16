@@ -11,21 +11,14 @@ IMAGE_REPOSITORY="${2:-nginx}"
 IMAGE_TAG="${3:-latest}"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-CHART_DIR="${REPO_ROOT}/app-of-apps/charts/${SERVICE_NAME}"
-APPSET_TEMPLATE="${REPO_ROOT}/app-of-apps/templates/service-applicationset.template.yaml"
-APPSET_TARGET="${REPO_ROOT}/app-of-apps/apps/services/${SERVICE_NAME}-applicationset.yaml"
+CHART_DIR="${REPO_ROOT}/charts/${SERVICE_NAME}"
 
-if [[ ! -f "${APPSET_TEMPLATE}" ]]; then
-  echo "Template not found: ${APPSET_TEMPLATE}"
+if [[ -e "${CHART_DIR}" ]]; then
+  echo "Service '${SERVICE_NAME}' already exists: ${CHART_DIR}"
   exit 1
 fi
 
-if [[ -e "${CHART_DIR}" || -e "${APPSET_TARGET}" ]]; then
-  echo "Service '${SERVICE_NAME}' already exists (chart or applicationset file present)."
-  exit 1
-fi
-
-mkdir -p "${CHART_DIR}/templates"
+mkdir -p "${CHART_DIR}"
 
 cat > "${CHART_DIR}/Chart.yaml" <<EOF
 apiVersion: v2
@@ -48,19 +41,30 @@ base:
     replicaCount: 1
   image:
     repository: ${IMAGE_REPOSITORY}
-    tag: ${IMAGE_TAG}
+    tag: "${IMAGE_TAG}"
     pullPolicy: IfNotPresent
   service:
     port: 80
 EOF
 
-sed "s/<service-name>/${SERVICE_NAME}/g" "${APPSET_TEMPLATE}" > "${APPSET_TARGET}"
+for env in dev stage prod; do
+  cat > "${CHART_DIR}/values-${env}.yaml" <<EOF
+base:
+  deployment:
+    replicaCount: 1
+  image:
+    repository: ${IMAGE_REPOSITORY}
+    tag: "${IMAGE_TAG}"
+    pullPolicy: IfNotPresent
+EOF
+done
+
+(cd "${CHART_DIR}" && helm dependency update .)
 
 echo "Created service scaffold:"
 echo "  - ${CHART_DIR}"
-echo "  - ${APPSET_TARGET}"
 echo ""
 echo "Next steps:"
-echo "  1) (Optional) edit ${CHART_DIR}/values.yaml"
-echo "  2) Label cluster secrets with services.${SERVICE_NAME}=true"
-echo "  3) Commit and sync root app in Argo CD"
+echo "  1) Edit ${CHART_DIR}/values*.yaml with per-env image tags and replica counts"
+echo "  2) Ensure target clusters have labels: gitops.argoproj.io/enabled=true, env=<env>, clusterName=<name>"
+echo "  3) Commit and push — the services-multi-env ApplicationSet will pick it up automatically"

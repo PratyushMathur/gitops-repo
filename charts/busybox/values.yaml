@@ -1,0 +1,16 @@
+base:
+  nameOverride: busybox
+  deployment:
+    replicaCount: 1
+  image:
+    repository: busybox
+    tag: "1.36"
+    pullPolicy: IfNotPresent
+  # busybox needs a long-running command; override the default entrypoint
+  extraEnv: []
+  command:
+    - /bin/sh
+    - -c
+    - "while true; do sleep 3600; done"
+  service:
+    enabled: false

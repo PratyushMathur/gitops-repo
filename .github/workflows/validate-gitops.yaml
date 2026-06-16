@@ -1,0 +1,52 @@
+name: Validate GitOps
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Validate Helm charts
+        run: |
+          set -euo pipefail
+          for chart in app-of-apps/charts/*; do
+            if [ -d "$chart" ]; then
+              echo "Validating $chart"
+              helm dependency build "$chart" || true
+              helm lint "$chart"
+              helm template "$(basename "$chart")" "$chart" >/dev/null
+            fi
+          done
+
+      - name: Validate ApplicationSets and Projects YAML
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 - <<'PY'
+          import glob
+          import sys
+          import yaml
+
+          files = (
+              glob.glob("app-of-apps/apps/services/*.yaml")
+              + glob.glob("app-of-apps/apps/projects/*.yaml")
+              + glob.glob("app-of-apps/bootstrap/*.yaml")
+          )
+          if not files:
+              print("No YAML files found for validation.")
+              sys.exit(1)
+
+          for path in files:
+              with open(path, "r", encoding="utf-8") as handle:
+                  list(yaml.safe_load_all(handle))
+              print(f"YAML OK: {path}")
+          PY

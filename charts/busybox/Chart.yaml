@@ -1,9 +1,9 @@
 apiVersion: v2
-name: guestbook
-description: Guestbook sample service chart
+name: busybox
+description: Busybox utility service chart
 type: application
 version: 0.1.0
-appVersion: "1.0.0"
+appVersion: "1.36.0"
 dependencies:
   - name: base-service
     version: 0.1.0
