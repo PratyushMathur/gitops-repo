@@ -1,7 +1,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: sample-root-app
+  name: root-app
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
@@ -10,7 +10,7 @@ spec:
   source:
     repoURL: https://github.com/PratyushMathur/gitops-repo.git
     targetRevision: HEAD
-    path: app-of-apps/apps
+    path: hub
     directory:
       recurse: true
   destination:
